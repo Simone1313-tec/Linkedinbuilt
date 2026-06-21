@@ -15,12 +15,14 @@
   html,body{height:100%}
   body{margin:0;background:var(--bg);color:var(--text);
     font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden;}
-  #topbar{position:fixed;top:0;left:0;right:0;height:38px;display:flex;align-items:center;gap:14px;
-    padding:0 16px;background:rgba(8,11,16,.85);backdrop-filter:blur(6px);border-bottom:1px solid var(--grid);z-index:30;}
+  #topbar{position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;gap:14px;
+    padding:0 16px;background:rgba(8,11,16,.9);backdrop-filter:blur(6px);border-bottom:1px solid var(--grid);z-index:30;}
   #topbar .title{font-weight:600;color:#dfe6f0;letter-spacing:.2px}
-  #topbar .hint{color:var(--text-dim);font-size:12px}
+  #topbar select{background:#121925;color:#e6c0d4;border:1px solid var(--accent);border-radius:6px;
+    padding:5px 9px;font-size:12px;cursor:pointer;font-weight:600}
+  #topbar .flowdesc{color:var(--text-dim);font-size:12px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #topbar .snap{margin-left:auto;color:var(--text-dim);font-size:11px}
-  #stage{position:absolute;inset:38px 320px 0 0;overflow:hidden;cursor:grab;
+  #stage{position:absolute;inset:44px 320px 0 0;overflow:hidden;cursor:grab;
     background-image:radial-gradient(var(--grid) 1px,transparent 1px);background-size:26px 26px;}
   #stage.dragging{cursor:grabbing}
   #world{position:absolute;top:0;left:0;transform-origin:0 0;}
@@ -28,7 +30,7 @@
   .edge{stroke:var(--line);stroke-width:1.2;fill:none;opacity:.35;transition:opacity .15s,stroke .15s}
   .edge.in{stroke:var(--green);opacity:.9;stroke-width:1.6}
   .edge.out{stroke:var(--accent);opacity:.95;stroke-width:1.6}
-  .colhead{position:absolute;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#48566b;font-weight:600}
+  .colhead{position:absolute;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#48566b;font-weight:600;pointer-events:none}
   .node{position:absolute;background:var(--node);border:1px solid var(--node-border);border-radius:7px;
     padding:7px 11px;color:var(--text);white-space:nowrap;cursor:pointer;user-select:none;
     transition:border-color .15s,background .15s,box-shadow .15s,opacity .15s;font-size:12px;}
@@ -46,7 +48,7 @@
   .node.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 22px var(--accent-soft);background:#2a0f1d;color:#ffd0e6}
   .node.in-rel{border-color:var(--green);box-shadow:0 0 0 1px var(--green-soft);color:#bfe6d2}
   .node.out-rel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft);color:#ffb8d8}
-  #side{position:fixed;top:38px;right:0;bottom:0;width:320px;background:var(--panel);border-left:1px solid var(--grid);display:flex;flex-direction:column;z-index:20;}
+  #side{position:fixed;top:44px;right:0;bottom:0;width:320px;background:var(--panel);border-left:1px solid var(--grid);display:flex;flex-direction:column;z-index:20;}
   #side .head{padding:12px 14px;border-bottom:1px solid var(--grid)}
   #side .clear{font-size:11px;color:var(--text-dim);cursor:pointer;user-select:none}
   #side .clear:hover{color:var(--accent)}
@@ -72,8 +74,9 @@
 </head>
 <body>
   <div id="topbar">
-    <span class="title">Kiezherz — Architecture &amp; Flows</span>
-    <span class="hint">Node anklicken → zeigt Verbindungen · ziehen = pan · scrollen = zoom</span>
+    <span class="title">Kiezherz</span>
+    <select id="flowsel"></select>
+    <span class="flowdesc" id="flowdesc"></span>
     <span class="snap" id="snap"></span>
   </div>
   <div id="stage"><div id="world"><svg id="edges"></svg></div></div>
@@ -83,7 +86,7 @@
       <h2 id="selName">Kein Node gewählt</h2>
       <div class="file" id="selFile"></div>
     </div>
-    <div class="desc" id="selDesc">Wähle ein Kästchen, um Datei, eingehende (grün) und ausgehende (pink) Verbindungen zu sehen.</div>
+    <div class="desc" id="selDesc">Wähle oben einen Ablauf, oder klick ein Kästchen für Datei + Verbindungen (grün = wird genutzt von, pink = nutzt).</div>
     <div class="scroll" id="rels"><div class="empty">Noch nichts gewählt.<br/>Klick ein Node auf der Karte.</div></div>
   </aside>
   <div id="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zfit">⤢</button></div>
@@ -94,22 +97,23 @@
 
 <script>
 /* ============================================================
-   KIEZHERZ — real architecture (React + Vite + TanStack Router + Supabase)
+   KIEZHERZ — real architecture (React + Vite + TanStack Start + Supabase)
    kind: route | shell | feature | lib | integration | backend | external
    ============================================================ */
 const COLS = ["Routes","App-Shell","Feature-Screens","Domain-Logik (lib)","Supabase-Integration","Backend & Extern"];
 const NODES = [
-  // col 0 — routes
-  {id:"root", kind:"route", label:"__root.tsx", col:0,row:0, file:"src/routes/__root.tsx", desc:"Root-Layout des TanStack Routers, umschließt alle Seiten."},
-  {id:"idx",  kind:"route", label:"index.tsx", col:0,row:1, file:"src/routes/index.tsx", desc:"Startseite — rendert die KiezherzApp."},
-  {id:"wl",   kind:"route", label:"warteliste.tsx", col:0,row:2, file:"src/routes/warteliste.tsx", desc:"Warteliste-Seite mit dem Anmeldeformular."},
-  {id:"wlc",  kind:"route", label:"warteliste.bestaetigen.tsx", col:0,row:3, file:"src/routes/warteliste.bestaetigen.tsx", desc:"Bestätigt den E-Mail-Token aus der Warteliste-Mail."},
+  // col 0 — routes / entry
+  {id:"start",kind:"route", label:"start.ts", col:0,row:0, file:"src/start.ts", desc:"TanStack-Start-Server. Registriert attachSupabaseAuth als functionMiddleware und die error-Middleware."},
+  {id:"root", kind:"route", label:"__root.tsx", col:0,row:1, file:"src/routes/__root.tsx", desc:"Root-Layout des Routers, umschließt alle Seiten."},
+  {id:"idx",  kind:"route", label:"index.tsx", col:0,row:2, file:"src/routes/index.tsx", desc:"Startseite — rendert die KiezherzApp."},
+  {id:"wl",   kind:"route", label:"warteliste.tsx", col:0,row:3, file:"src/routes/warteliste.tsx", desc:"Warteliste-Seite mit dem Anmeldeformular."},
+  {id:"wlc",  kind:"route", label:"warteliste.bestaetigen.tsx", col:0,row:4, file:"src/routes/warteliste.bestaetigen.tsx", desc:"Bestätigt den E-Mail-Token aus der Warteliste-Mail."},
 
   // col 1 — shell
-  {id:"app",  kind:"shell", label:"KiezherzApp.tsx", col:1,row:1, file:"src/components/KiezherzApp.tsx", desc:"App-Shell. Lädt Profil aus localStorage, zeigt Onboarding ODER JetztScreen, umhüllt alles mit dem TreffenProvider."},
+  {id:"app",  kind:"shell", label:"KiezherzApp.tsx", col:1,row:2, file:"src/components/KiezherzApp.tsx", desc:"App-Shell. Lädt Profil aus localStorage, zeigt Onboarding ODER JetztScreen, umhüllt alles mit dem TreffenProvider."},
 
   // col 2 — feature screens
-  {id:"onb",   kind:"feature", label:"Onboarding", col:2,row:0, file:"src/components/onboarding/Onboarding.tsx", desc:"Profil-Erstellung beim ersten Start."},
+  {id:"onb",   kind:"feature", label:"Onboarding", col:2,row:0, file:"src/components/onboarding/Onboarding.tsx", desc:"Profil-Erstellung beim ersten Start. Ergebnis (Profile) wird in localStorage gespeichert."},
   {id:"jetzt", kind:"feature", label:"JetztScreen", col:2,row:1, file:"src/components/jetzt/JetztScreen.tsx", desc:"Hauptscreen 'Jetzt' — spontane Treffen in der Nähe."},
   {id:"area",  kind:"feature", label:"AreaSelector", col:2,row:2, file:"src/components/jetzt/AreaSelector.tsx", desc:"Auswahl von Stadt/Kiez/Umkreis."},
   {id:"geplant",kind:"feature",label:"GeplantTab", col:2,row:3, file:"src/components/geplant/GeplantTab.tsx", desc:"Geplante Treffen verwalten."},
@@ -125,7 +129,7 @@ const NODES = [
   {id:"geo",   kind:"lib", label:"lib/geo", col:3,row:2, file:"src/lib/geo.ts", desc:"Geo-Hilfen (Distanz, Umkreis)."},
   {id:"age",   kind:"lib", label:"lib/age", col:3,row:3, file:"src/lib/age.ts", desc:"Altersberechnung/-prüfung."},
   {id:"seed",  kind:"lib", label:"lib/seed", col:3,row:4, file:"src/lib/seed.ts", desc:"Demo-/Seed-Daten für Treffen."},
-  {id:"treffen",kind:"lib",label:"lib/treffen", col:3,row:5, file:"src/lib/treffen.tsx", desc:"TreffenProvider + Hooks — zentraler State für Treffen (Context)."},
+  {id:"treffen",kind:"lib",label:"lib/treffen", col:3,row:5, file:"src/lib/treffen.tsx", desc:"TreffenProvider + Hooks — zentraler State für Treffen (React Context)."},
   {id:"safety",kind:"lib", label:"lib/safety", col:3,row:6, file:"src/lib/safety.ts", desc:"Safety-Logik (Melden, Blockieren)."},
   {id:"geplantlib",kind:"lib",label:"lib/geplant", col:3,row:7, file:"src/lib/geplant.ts", desc:"Logik für geplante Treffen."},
   {id:"chatlib",kind:"lib",label:"lib/chat", col:3,row:8, file:"src/lib/chat.ts", desc:"Chat-Logik."},
@@ -133,20 +137,21 @@ const NODES = [
 
   // col 4 — supabase integration
   {id:"sbclient",kind:"integration",label:"supabase/client", col:4,row:1, file:"src/integrations/supabase/client.ts", desc:"Browser-Supabase-Client (RPC, functions.invoke, Auth)."},
-  {id:"sbserver",kind:"integration",label:"supabase/client.server", col:4,row:2, file:"src/integrations/supabase/client.server.ts", desc:"Server-seitiger Supabase-Client (SSR)."},
-  {id:"authmw",kind:"integration",label:"auth-middleware", col:4,row:3, file:"src/integrations/supabase/auth-middleware.ts", desc:"Auth-Middleware für geschützte Server-Routen."},
-  {id:"authattach",kind:"integration",label:"auth-attacher", col:4,row:4, file:"src/integrations/supabase/auth-attacher.ts", desc:"Hängt die Auth-Session an Requests."},
+  {id:"sbserver",kind:"integration",label:"supabase/client.server", col:4,row:2, file:"src/integrations/supabase/client.server.ts", desc:"Server-Admin-Client (Service-Role) für SSR/Functions."},
+  {id:"authmw",kind:"integration",label:"auth-middleware", col:4,row:3, file:"src/integrations/supabase/auth-middleware.ts", desc:"Auth-Middleware für RLS-geschützte Server-Queries."},
+  {id:"authattach",kind:"integration",label:"auth-attacher", col:4,row:4, file:"src/integrations/supabase/auth-attacher.ts", desc:"attachSupabaseAuth — hängt die Auth-Session an Server-Functions."},
 
   // col 5 — backend & external
-  {id:"edge",  kind:"backend", label:"waitlist-signup (Edge fn)", col:5,row:1, file:"supabase/functions/waitlist-signup/index.ts", desc:"Deno-Edge-Function: schreibt in die waitlist-Tabelle (Service-Role) und verschickt die Bestätigungsmail via Resend."},
-  {id:"rpc",   kind:"backend", label:"RPC: waitlist_count", col:5,row:2, file:"supabase (Postgres function)", desc:"Zählt Anmeldungen pro Stadt/Einheit."},
+  {id:"resend",kind:"external",label:"Resend (E-Mail)", col:5,row:0, file:"RESEND_API_KEY (Edge env)", desc:"Externer E-Mail-Dienst für die Double-Opt-in-Mail."},
+  {id:"edge",  kind:"backend", label:"waitlist-signup (Edge fn)", col:5,row:1, file:"supabase/functions/waitlist-signup/index.ts", desc:"Deno-Edge-Function: schreibt mit Service-Role in waitlist und verschickt die Bestätigungsmail via Resend."},
+  {id:"rpc",   kind:"backend", label:"RPC: waitlist_count", col:5,row:2, file:"Postgres function", desc:"Zählt Anmeldungen pro Stadt/Einheit (von Waitlist via supabase.rpc())."},
   {id:"dbwl",  kind:"backend", label:"DB: waitlist", col:5,row:3, file:"supabase/migrations/*", desc:"Postgres-Tabelle public.waitlist."},
-  {id:"sbauth",kind:"backend", label:"Supabase Auth", col:5,row:4, file:"Supabase", desc:"Authentifizierung/Session-Management."},
-  {id:"resend",kind:"external",label:"Resend (E-Mail)", col:5,row:0, file:"esm.sh/@supabase/... · RESEND_API_KEY", desc:"Externer E-Mail-Dienst für die Double-Opt-in-Mail."},
+  {id:"sbauth",kind:"backend", label:"Supabase Auth", col:5,row:4, file:"Supabase", desc:"Authentifizierung/Session-Management (RLS)."},
 ];
 
 const EDGES = [
-  // router tree
+  // router / entry
+  ["start","authattach"],["start","root"],
   ["root","idx"],["root","wl"],["root","wlc"],
   ["idx","app"],
   ["wl","wlcomp"],
@@ -172,19 +177,31 @@ const EDGES = [
   ["report","safety"],
   // waitlist -> lib + supabase
   ["wlcomp","types"],["wlcomp","cities"],["wlcomp","sbclient"],
-  // confirm route -> supabase
   ["wlc","sbclient"],
   // supabase client -> backend
   ["sbclient","rpc"],["sbclient","edge"],["sbclient","sbauth"],
   ["rpc","dbwl"],
   // edge function -> db + email
   ["edge","dbwl"],["edge","resend"],
-  // server/auth wiring
-  ["authmw","sbserver"],["authattach","sbserver"],["sbserver","sbauth"],
+  // server auth wiring
+  ["authattach","sbauth"],["authmw","sbserver"],["sbserver","sbauth"],
 ];
 
+// named flows — each lists the node ids it contains (null = everything)
+const FLOWS = {
+  all:        {label:"Gesamt-Architektur", desc:"Alle Module und ihre Verbindungen. Klick ein Kästchen, um seine Beziehungen zu sehen.", nodes:null},
+  onboarding: {label:"Onboarding-Flow", desc:"Erster Start: Onboarding erstellt ein Profil (→ localStorage) und KiezherzApp wechselt zum JetztScreen.",
+               nodes:["app","onb","jetzt","types","cities","geo"]},
+  waitlist:   {label:"Waitlist-Flow", desc:"Anmeldung: Waitlist → supabase.client → Edge-Function waitlist-signup → DB-Tabelle + Resend-Mail; Bestätigung via Confirm-Route.",
+               nodes:["wl","wlcomp","wlc","types","cities","sbclient","rpc","edge","dbwl","resend"]},
+  auth:       {label:"Auth-Flow", desc:"start.ts registriert attachSupabaseAuth; Server-Client + auth-middleware sprechen mit Supabase Auth (RLS). Browser-Client loggt ein.",
+               nodes:["start","authattach","authmw","sbserver","sbclient","sbauth"]},
+  chat:       {label:"Chat & Moderation", desc:"ChatsTab nutzt Treffen-State, Chat-Logik, Moderation und Safety; Melden öffnet das ReportSheet.",
+               nodes:["chat","treffen","chatlib","cities","safety","moderation","report"]},
+};
+
 /* ============================================================
-   ENGINE (layout · edges · selection · pan/zoom)
+   ENGINE
    ============================================================ */
 const COL_W=210, ROW_H=46, PAD_X=40, PAD_Y=46;
 const byId=Object.fromEntries(NODES.map(n=>[n.id,n]));
@@ -195,26 +212,18 @@ EDGES.forEach(([a,b])=>{if(byId[a]&&byId[b]){outEdges[a].push(b);inEdges[b].push
 const world=document.getElementById("world");
 const svg=document.getElementById("edges");
 const nodeEls={};
-
-// column headers
-COLS.forEach((c,i)=>{
-  const h=document.createElement("div");
-  h.className="colhead";
-  h.textContent=c;
-  h.style.left=(PAD_X+i*COL_W)+"px";
-  h.style.top="14px";
-  world.appendChild(h);
-});
-
 NODES.forEach(n=>{
-  n.x=PAD_X+n.col*COL_W; n.y=PAD_Y+n.row*ROW_H;
   const el=document.createElement("div");
   el.className="node"; el.dataset.kind=n.kind; el.dataset.id=n.id;
-  el.style.left=n.x+"px"; el.style.top=n.y+"px";
   el.innerHTML=`<span class="lbl">${n.label}</span>`;
   el.addEventListener("click",e=>{e.stopPropagation();select(n.id);});
   world.appendChild(el); nodeEls[n.id]=el;
 });
+const edgeEls=[];
+EDGES.forEach(([a,b])=>{if(!byId[a]||!byId[b])return;
+  const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+  p.setAttribute("class","edge"); p.dataset.a=a;p.dataset.b=b;
+  svg.appendChild(p); edgeEls.push({a,b,el:p});});
 
 function anchors(n){const el=nodeEls[n.id];const w=el.offsetWidth,h=el.offsetHeight;
   return {l:{x:n.x,y:n.y+h/2},r:{x:n.x+w,y:n.y+h/2},cx:n.x+w/2,w,h};}
@@ -224,14 +233,35 @@ function edgePath(a,b){const A=anchors(a),B=anchors(b);
   const c1x=from.x+(to.x>=from.x?dx:-dx), c2x=to.x+(to.x>=from.x?-dx:dx);
   return `M${from.x},${from.y} C${c1x},${from.y} ${c2x},${to.y} ${to.x},${to.y}`;}
 
-const edgeEls=[];
-EDGES.forEach(([a,b])=>{if(!byId[a]||!byId[b])return;
-  const p=document.createElementNS("http://www.w3.org/2000/svg","path");
-  p.setAttribute("class","edge"); p.setAttribute("d",edgePath(byId[a],byId[b]));
-  p.dataset.a=a;p.dataset.b=b; svg.appendChild(p); edgeEls.push({a,b,el:p});});
-
-(function size(){let mx=0,my=0;NODES.forEach(n=>{const A=anchors(n);mx=Math.max(mx,n.x+A.w);my=Math.max(my,n.y+A.h);});
-  svg.setAttribute("width",mx+PAD_X);svg.setAttribute("height",my+PAD_Y);world._w=mx+PAD_X;world._h=my+PAD_Y;})();
+let visibleSet=new Set();
+let headEls=[];
+function layout(ids){
+  visibleSet=new Set(ids);
+  const vis=NODES.filter(n=>visibleSet.has(n.id)).sort((a,b)=>a.col-b.col||a.row-b.row);
+  const usedCols=[...new Set(vis.map(n=>n.col))].sort((a,b)=>a-b);
+  const colMap=Object.fromEntries(usedCols.map((c,i)=>[c,i]));
+  const rowCount={}; usedCols.forEach(c=>rowCount[c]=0);
+  vis.forEach(n=>{const ci=colMap[n.col]; const ri=rowCount[n.col]++;
+    n.x=PAD_X+ci*COL_W; n.y=PAD_Y+ri*ROW_H;});
+  // position nodes / hide rest
+  NODES.forEach(n=>{const el=nodeEls[n.id];
+    if(visibleSet.has(n.id)){el.style.display="";el.style.left=n.x+"px";el.style.top=n.y+"px";}
+    else el.style.display="none";});
+  // headers
+  headEls.forEach(h=>h.remove()); headEls=[];
+  usedCols.forEach(c=>{const h=document.createElement("div");h.className="colhead";
+    h.textContent=COLS[c]; h.style.left=(PAD_X+colMap[c]*COL_W)+"px"; h.style.top="14px";
+    world.appendChild(h); headEls.push(h);});
+  // edges
+  edgeEls.forEach(e=>{
+    if(visibleSet.has(e.a)&&visibleSet.has(e.b)){e.el.style.display="";e.el.setAttribute("d",edgePath(byId[e.a],byId[e.b]));}
+    else e.el.style.display="none";});
+  // size + fit
+  let mx=0,my=0; vis.forEach(n=>{const A=anchors(n);mx=Math.max(mx,n.x+A.w);my=Math.max(my,n.y+A.h);});
+  world._w=mx+PAD_X; world._h=my+PAD_Y;
+  svg.setAttribute("width",world._w); svg.setAttribute("height",world._h);
+  deselect(); fit();
+}
 
 const stage=document.getElementById("stage");
 let selected=null;
@@ -240,18 +270,21 @@ function clearVisual(){stage.classList.remove("dimmed");
   edgeEls.forEach(e=>e.el.classList.remove("in","out"));}
 function select(id){
   if(selected===id){deselect();return;}
+  if(!visibleSet.has(id))return;
   selected=id;clearVisual();stage.classList.add("dimmed");
   nodeEls[id].classList.add("selected","lit");
-  const ins=inEdges[id],outs=outEdges[id];
+  const ins=inEdges[id].filter(o=>visibleSet.has(o));
+  const outs=outEdges[id].filter(o=>visibleSet.has(o));
   ins.forEach(o=>nodeEls[o].classList.add("in-rel","lit"));
   outs.forEach(o=>nodeEls[o].classList.add("out-rel","lit"));
-  edgeEls.forEach(e=>{if(e.b===id)e.el.classList.add("in");else if(e.a===id)e.el.classList.add("out");});
+  edgeEls.forEach(e=>{if(e.el.style.display==="none")return;
+    if(e.b===id)e.el.classList.add("in");else if(e.a===id)e.el.classList.add("out");});
   renderPanel(id,ins,outs);
 }
 function deselect(){selected=null;clearVisual();
   document.getElementById("selName").textContent="Kein Node gewählt";
   document.getElementById("selFile").textContent="";
-  document.getElementById("selDesc").textContent="Wähle ein Kästchen, um Datei, eingehende (grün) und ausgehende (pink) Verbindungen zu sehen.";
+  document.getElementById("selDesc").textContent="Wähle oben einen Ablauf, oder klick ein Kästchen für Datei + Verbindungen (grün = wird genutzt von, pink = nutzt).";
   document.getElementById("rels").innerHTML='<div class="empty">Noch nichts gewählt.<br/>Klick ein Node auf der Karte.</div>';}
 function renderPanel(id,ins,outs){
   const n=byId[id];
@@ -274,8 +307,7 @@ stage.addEventListener("click",e=>{if(e.target===stage||e.target===world)deselec
 let scale=1,tx=0,ty=0;
 function apply(){world.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`;}
 function fit(){const sw=stage.clientWidth,sh=stage.clientHeight;
-  const s=Math.min(sw/world._w,sh/world._h,1)*0.96;scale=s;tx=(sw-world._w*s)/2;ty=(sh-world._h*s)/2;apply();}
-setTimeout(fit,0);
+  const s=Math.min(sw/world._w,sh/world._h,1.4)*0.94;scale=s;tx=(sw-world._w*s)/2;ty=(sh-world._h*s)/2;apply();}
 let drag=false,sx,sy,otx,oty;
 stage.addEventListener("mousedown",e=>{if(e.target.closest(".node"))return;drag=true;stage.classList.add("dragging");sx=e.clientX;sy=e.clientY;otx=tx;oty=ty;});
 window.addEventListener("mousemove",e=>{if(!drag)return;tx=otx+(e.clientX-sx);ty=oty+(e.clientY-sy);apply();});
@@ -286,7 +318,19 @@ stage.addEventListener("wheel",e=>{e.preventDefault();const r=stage.getBoundingC
 document.getElementById("zin").onclick=()=>{scale=Math.min(2.5,scale*1.15);apply();};
 document.getElementById("zout").onclick=()=>{scale=Math.max(.25,scale*.87);apply();};
 document.getElementById("zfit").onclick=fit;
+
+// flow switcher
+const sel=document.getElementById("flowsel");
+Object.entries(FLOWS).forEach(([k,f])=>{const o=document.createElement("option");o.value=k;o.textContent=f.label;sel.appendChild(o);});
+function setFlow(key){
+  const f=FLOWS[key];
+  document.getElementById("flowdesc").textContent=f.desc;
+  layout(f.nodes===null?NODES.map(n=>n.id):f.nodes);
+}
+sel.addEventListener("change",()=>setFlow(sel.value));
+window.addEventListener("resize",()=>fit());
 document.getElementById("snap").textContent="Kiezherz · "+new Date().toISOString().slice(0,10);
+setTimeout(()=>setFlow("all"),0);
 </script>
 </body>
 </html>

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Claude Code — Architecture &amp; Flows</title>
+<style>
+  :root{
+    --bg:#0a0d12;
+    --panel:#0e131b;
+    --grid:#141b26;
+    --node:#121925;
+    --node-border:#243043;
+    --text:#aab4c5;
+    --text-dim:#6b7686;
+    --accent:#f4b740;
+    --accent-soft:rgba(244,183,64,.18);
+    --green:#3fb27f;
+    --green-soft:rgba(63,178,127,.16);
+    --blue:#4a90d9;
+    --line:#2a3547;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow:hidden;
+  }
+  /* ---- top bar ---- */
+  #topbar{
+    position:fixed;top:0;left:0;right:0;height:38px;
+    display:flex;align-items:center;gap:14px;
+    padding:0 16px;background:rgba(8,11,16,.85);
+    backdrop-filter:blur(6px);border-bottom:1px solid var(--grid);z-index:30;
+  }
+  #topbar .title{font-weight:600;color:#dfe6f0;letter-spacing:.2px}
+  #topbar .hint{color:var(--text-dim);font-size:12px}
+  #topbar .snap{margin-left:auto;color:var(--text-dim);font-size:11px}
+  /* ---- stage ---- */
+  #stage{position:absolute;inset:38px 320px 0 0;overflow:hidden;cursor:grab;
+    background-image:radial-gradient(var(--grid) 1px,transparent 1px);
+    background-size:26px 26px;}
+  #stage.dragging{cursor:grabbing}
+  #world{position:absolute;top:0;left:0;transform-origin:0 0;}
+  svg#edges{position:absolute;top:0;left:0;overflow:visible;pointer-events:none}
+  .edge{stroke:var(--line);stroke-width:1.2;fill:none;opacity:.35;transition:opacity .15s,stroke .15s}
+  .edge.in{stroke:var(--green);opacity:.9;stroke-width:1.6}
+  .edge.out{stroke:var(--accent);opacity:.95;stroke-width:1.6}
+  .node{
+    position:absolute;background:var(--node);border:1px solid var(--node-border);
+    border-radius:7px;padding:7px 11px;color:var(--text);white-space:nowrap;
+    cursor:pointer;user-select:none;transition:border-color .15s,background .15s,box-shadow .15s,opacity .15s;
+    font-size:12px;
+  }
+  .node:hover{border-color:#3a4a63}
+  .node .lbl{pointer-events:none}
+  .node[data-kind="cmd"]{border-color:#3a4a63;color:#cfd8e6}
+  .node[data-kind="learn"]{border-color:#2f5a47;color:#bfe6d2}
+  .node[data-kind="cfg"],.node[data-kind="machine"]{color:#9aa6b8}
+  .node[data-kind="hub"]{border-color:var(--accent);color:#ffe6ad;background:#1c1809;font-weight:600}
+  /* states */
+  .dimmed .node{opacity:.16}
+  .dimmed .node.lit{opacity:1}
+  .node.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 22px var(--accent-soft);background:#241d08;color:#ffe6ad}
+  .node.in-rel{border-color:var(--green);box-shadow:0 0 0 1px var(--green-soft);color:#bfe6d2}
+  .node.out-rel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft);color:#ffd98a}
+  /* ---- side panel ---- */
+  #side{
+    position:fixed;top:38px;right:0;bottom:0;width:320px;
+    background:var(--panel);border-left:1px solid var(--grid);
+    display:flex;flex-direction:column;z-index:20;
+  }
+  #side .head{padding:12px 14px;border-bottom:1px solid var(--grid)}
+  #side .clear{font-size:11px;color:var(--text-dim);cursor:pointer;user-select:none}
+  #side .clear:hover{color:var(--accent)}
+  #side h2{margin:8px 0 2px;font-size:15px;color:#fff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  #side .file{font-size:11px;color:var(--accent);font-family:ui-monospace,monospace}
+  #side .desc{padding:11px 14px;color:var(--text-dim);font-size:12px;line-height:1.55;border-bottom:1px solid var(--grid)}
+  #side .scroll{overflow-y:auto;flex:1;padding:6px 0}
+  .sect-h{padding:9px 14px 4px;font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text-dim);display:flex;justify-content:space-between}
+  .sect-h.in span{color:var(--green)}
+  .sect-h.out span{color:var(--accent)}
+  .rel{padding:5px 14px;display:flex;gap:8px;align-items:center;cursor:pointer;font-family:ui-monospace,monospace;font-size:11.5px}
+  .rel:hover{background:#131a25}
+  .rel .tag{font-size:9px;color:var(--text-dim);text-transform:lowercase;min-width:60px}
+  .rel.in .name{color:#bfe6d2}
+  .rel.out .name{color:#ffd98a}
+  #side .empty{padding:30px 16px;color:var(--text-dim);font-size:12px;text-align:center;line-height:1.6}
+  /* ---- zoom controls ---- */
+  #zoom{position:fixed;left:14px;bottom:14px;display:flex;flex-direction:column;gap:1px;z-index:25;
+    border:1px solid var(--grid);border-radius:6px;overflow:hidden}
+  #zoom button{width:30px;height:30px;background:var(--panel);color:var(--text);border:0;cursor:pointer;font-size:15px}
+  #zoom button:hover{background:#16202e;color:#fff}
+  .legend{position:fixed;left:54px;bottom:14px;display:flex;gap:14px;z-index:25;font-size:11px;color:var(--text-dim);
+    background:rgba(8,11,16,.7);padding:7px 12px;border:1px solid var(--grid);border-radius:6px}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+  <div id="topbar">
+    <span class="title">Claude Code — Architecture &amp; Flows</span>
+    <span class="hint">Click any node to highlight what it connects to · drag to pan · scroll to zoom</span>
+    <span class="snap" id="snap"></span>
+  </div>
+
+  <div id="stage">
+    <div id="world">
+      <svg id="edges"></svg>
+    </div>
+  </div>
+
+  <aside id="side">
+    <div class="head">
+      <div class="clear" id="clearBtn">← Clear selection</div>
+      <h2 id="selName">No node selected</h2>
+      <div class="file" id="selFile"></div>
+    </div>
+    <div class="desc" id="selDesc">Pick a square to see its file, what feeds into it (incoming) and what it triggers or writes to (outgoing).</div>
+    <div class="scroll" id="rels">
+      <div class="empty">Nothing selected yet.<br/>Click a node on the canvas.</div>
+    </div>
+  </aside>
+
+  <div id="zoom">
+    <button id="zin">+</button>
+    <button id="zout">−</button>
+    <button id="zfit">⤢</button>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--green)"></i>incoming</span>
+    <span><i style="background:var(--accent)"></i>outgoing</span>
+    <span><i style="background:var(--accent)"></i>hub</span>
+  </div>
+
+<script>
+/* ============================================================
+   DATA MODEL — nodes + directed edges drive everything.
+   kind: machine | cfg | core | cmd | hub | learn
+   ============================================================ */
+const NODES = [
+  // --- machines / config (col 0) ---
+  {id:"m1",   kind:"machine", label:"Machine 1",            col:0, row:0, file:"runtime host", desc:"Primary workstation running Claude Code sessions."},
+  {id:"m2",   kind:"machine", label:"Machine 2",            col:0, row:1, file:"runtime host", desc:"Second machine, kept in sync via Multi-Machine Sync."},
+  {id:"gmd",  kind:"cfg",     label:"Global CLAUDE.md",     col:0, row:3, file:"~/.claude/CLAUDE.md", desc:"User-level memory shared across every project."},
+  {id:"wmd",  kind:"cfg",     label:"Workspace CLAUDE.md",  col:0, row:4, file:"workspace/CLAUDE.md", desc:"Workspace-level rules and shared context."},
+  {id:"pmd",  kind:"cfg",     label:"Project CLAUDE.md",    col:0, row:5, file:"project/CLAUDE.md", desc:"Per-project memory, the closest layer to the work."},
+
+  // --- core systems (col 1) ---
+  {id:"cc",   kind:"core", label:"Claude Code",          col:1, row:0, file:"orchestrator", desc:"The agent runtime that loads memory, runs commands and hooks."},
+  {id:"kfh",  kind:"core", label:"Key Facts Hub",        col:1, row:1, file:"key-facts/*.md", desc:"Central store of reusable facts injected into briefs and posts."},
+  {id:"intk", kind:"core", label:"Git Call Intake",      col:1, row:2, file:"intake/", desc:"Captures raw call notes for extraction."},
+  {id:"mm",   kind:"core", label:"Marketing Machine",    col:1, row:3, file:"marketing/", desc:"Pipeline turning learnings into marketing assets."},
+  {id:"ra",   kind:"core", label:"Reporting Agent",      col:1, row:4, file:"agents/report", desc:"Generates dashboards and weekly reports."},
+  {id:"cca",  kind:"core", label:"Claude Code Adapter",  col:1, row:5, file:"adapter/", desc:"Glue between external tools and Claude Code."},
+
+  // --- command lane A (col 2) ---
+  {id:"launcher", kind:"cmd", label:"/launcher",       col:2, row:0, file:".claude/commands/launcher.md"},
+  {id:"phase1",   kind:"cmd", label:"/phase1",         col:2, row:1, file:".claude/commands/phase1.md"},
+  {id:"phase2",   kind:"cmd", label:"/phase2",         col:2, row:2, file:".claude/commands/phase2.md"},
+  {id:"phase3",   kind:"cmd", label:"/phase3",         col:2, row:3, file:".claude/commands/phase3.md"},
+  {id:"phase4",   kind:"cmd", label:"/phase4",         col:2, row:4, file:".claude/commands/phase4.md"},
+  {id:"evalp",    kind:"cmd", label:"/evaluate-proposal", col:2, row:5, file:".claude/commands/evaluate-proposal.md"},
+  {id:"ideate",   kind:"cmd", label:"/ideate",         col:2, row:6, file:".claude/commands/ideate.md"},
+
+  // --- command lane B (col 3) ---
+  {id:"intake",   kind:"cmd", label:"/intake-extract", col:3, row:0, file:".claude/commands/intake-extract.md"},
+  {id:"fittest",  kind:"cmd", label:"/fit-test",       col:3, row:1, file:".claude/commands/fit-test.md"},
+  {id:"dash",     kind:"cmd", label:"/dashboard-build",col:3, row:2, file:".claude/commands/dashboard-build.md"},
+  {id:"social",   kind:"cmd", label:"/social-card",    col:3, row:3, file:".claude/commands/social-card.md"},
+  {id:"kfhr",     kind:"cmd", label:"/key-facts-hr",   col:3, row:4, file:".claude/commands/key-facts-hr.md"},
+  {id:"kfcerv",   kind:"cmd", label:"/key-facts-cerv", col:3, row:5, file:".claude/commands/key-facts-cerv.md"},
+  {id:"kfcoves",  kind:"cmd", label:"/key-facts-coves",col:3, row:6, file:".claude/commands/key-facts-coves.md"},
+  {id:"cbhr",     kind:"cmd", label:"/call-brief-hr",  col:3, row:7, file:".claude/commands/call-brief-hr.md"},
+  {id:"cbcoves",  kind:"cmd", label:"/call-brief-coves",col:3,row:8, file:".claude/commands/call-brief-coves.md"},
+
+  // --- command lane C (col 4) ---
+  {id:"blogb",    kind:"cmd", label:"/blog-brief",     col:4, row:0, file:".claude/commands/blog-brief.md"},
+  {id:"blogw",    kind:"cmd", label:"/blog-write",     col:4, row:1, file:".claude/commands/blog-write.md"},
+  {id:"linkedin", kind:"cmd", label:"/linkedin-post",  col:4, row:2, file:".claude/commands/linkedin-post.md"},
+  {id:"reactm",   kind:"cmd", label:"/react-marketing",col:4, row:3, file:".claude/commands/react-marketing.md"},
+  {id:"weekly",   kind:"cmd", label:"/weekly-reflect", col:4, row:4, file:".claude/commands/weekly-reflect.md"},
+  {id:"harvest",  kind:"cmd", label:"/harvest",        col:4, row:5, file:".claude/commands/harvest.md"},
+  {id:"selfr",    kind:"cmd", label:"/self-reflect",   col:4, row:6, file:".claude/commands/self-reflect.md"},
+
+  // --- hub (col 5) ---
+  {id:"inject", kind:"hub", label:"inject-learnings.py", col:5, row:3, file:"~/.claude/hooks/inject-learnings.py",
+    desc:"PreToolUse hook. Intercepts every Skill / slash-command call, matches the name against learning sets, reads the matching Learnings files and injects them via additionalContext. Installed 2026-04-13."},
+
+  // --- learnings & registries (col 6) ---
+  {id:"meth",   kind:"learn", label:"Methodology Learnings", col:6, row:0, file:"learnings/methodology.md", desc:"Accumulated methodology lessons fed back into phases."},
+  {id:"mkt",    kind:"learn", label:"Marketing Learnings",   col:6, row:1, file:"learnings/marketing.md", desc:"What worked in marketing, reused by the marketing commands."},
+  {id:"biz",    kind:"learn", label:"Business Learnings",    col:6, row:2, file:"learnings/business.md", desc:"Business insights injected into briefs and proposals."},
+  {id:"bizrule",kind:"learn", label:"Business Rules",        col:6, row:3, file:"rules/business.md", desc:"Hard constraints applied across outputs."},
+  {id:"mktbook",kind:"learn", label:"Marketing Book",        col:6, row:4, file:"books/marketing.md", desc:"Reference playbook for marketing voice and structure."},
+  {id:"vprof",  kind:"learn", label:"Value Profile",         col:6, row:5, file:"profiles/value.md", desc:"Positioning and value framing reused everywhere."},
+  {id:"skills", kind:"learn", label:"Skills Registry",       col:6, row:6, file:"skills/registry.json", desc:"Index of available skills the hook can match against."},
+  {id:"teamn",  kind:"learn", label:"Team Learn Notification",col:6,row:7, file:"notify/team", desc:"Pushes new learnings out to the team."},
+  {id:"mms",    kind:"learn", label:"Multi-Machine Sync",    col:6, row:8, file:"sync/", desc:"Keeps learnings consistent across Machine 1 and Machine 2."},
+];
+
+// directed edges: [from, to]
+const EDGES = [
+  // machines -> claude code
+  ["m1","cc"],["m2","cc"],["m2","mms"],
+  // config -> claude code
+  ["gmd","cc"],["wmd","cc"],["pmd","cc"],
+  // claude code -> core systems & commands
+  ["cc","launcher"],["cc","kfh"],["cc","intk"],["cc","mm"],["cc","ra"],["cc","cca"],
+  ["cc","inject"],
+  // launcher orchestrates phases
+  ["launcher","phase1"],["phase1","phase2"],["phase2","phase3"],["phase3","phase4"],
+  ["launcher","intake"],
+  // intake flow
+  ["intk","intake"],["intake","fittest"],["fittest","dash"],
+  // key facts
+  ["kfh","kfhr"],["kfh","kfcerv"],["kfh","kfcoves"],
+  ["kfhr","cbhr"],["kfcoves","cbcoves"],
+  // marketing machine
+  ["mm","social"],["mm","blogb"],["blogb","blogw"],["blogw","linkedin"],["mm","reactm"],
+  // reporting
+  ["ra","dash"],["ra","weekly"],
+  // reflection / ideation feed the hub via harvest
+  ["weekly","harvest"],["selfr","harvest"],["evalp","harvest"],["ideate","harvest"],
+  ["harvest","inject"],
+
+  // ---- the hub: every command is intercepted by inject-learnings.py (OUTGOING from hub) ----
+  ["inject","launcher"],["inject","phase1"],["inject","phase2"],["inject","phase3"],["inject","phase4"],
+  ["inject","intake"],["inject","fittest"],["inject","dash"],["inject","social"],
+  ["inject","kfhr"],["inject","kfcerv"],["inject","kfcoves"],["inject","cbhr"],["inject","cbcoves"],
+  ["inject","blogb"],["inject","blogw"],["inject","linkedin"],["inject","reactm"],
+  ["inject","weekly"],["inject","harvest"],["inject","selfr"],["inject","evalp"],["inject","ideate"],
+  // ---- the hub fetches learnings (INCOMING to hub) ----
+  ["meth","inject"],["mkt","inject"],["biz","inject"],["bizrule","inject"],
+  ["mktbook","inject"],["vprof","inject"],["skills","inject"],
+  ["inject","teamn"],
+];
+
+/* ============================================================
+   LAYOUT
+   ============================================================ */
+const COL_W = 200, ROW_H = 46, PAD_X = 40, PAD_Y = 30;
+const byId = Object.fromEntries(NODES.map(n=>[n.id,n]));
+const inEdges = {}, outEdges = {};
+NODES.forEach(n=>{inEdges[n.id]=[];outEdges[n.id]=[];});
+EDGES.forEach(([a,b])=>{ if(byId[a]&&byId[b]){outEdges[a].push(b);inEdges[b].push(a);} });
+
+const world = document.getElementById("world");
+const svg = document.getElementById("edges");
+const nodeEls = {};
+
+NODES.forEach(n=>{
+  n.x = PAD_X + n.col*COL_W;
+  n.y = PAD_Y + n.row*ROW_H;
+  const el = document.createElement("div");
+  el.className = "node";
+  el.dataset.kind = n.kind;
+  el.dataset.id = n.id;
+  el.style.left = n.x+"px";
+  el.style.top  = n.y+"px";
+  el.innerHTML = `<span class="lbl">${n.label}</span>`;
+  el.addEventListener("click",e=>{e.stopPropagation();select(n.id);});
+  world.appendChild(el);
+  nodeEls[n.id]=el;
+});
+
+// measure node sizes for edge anchors
+function anchors(n){
+  const el=nodeEls[n.id];
+  const w=el.offsetWidth,h=el.offsetHeight;
+  return {
+    l:{x:n.x,y:n.y+h/2},
+    r:{x:n.x+w,y:n.y+h/2},
+    cx:n.x+w/2, cy:n.y+h/2, w, h
+  };
+}
+
+function edgePath(a,b){
+  const A=anchors(a),B=anchors(b);
+  // choose sides based on relative columns
+  let from = A.cx<=B.cx ? A.r : A.l;
+  let to   = A.cx<=B.cx ? B.l : B.r;
+  const dx=Math.abs(to.x-from.x)*0.5+20;
+  const c1x = from.x + (to.x>=from.x?dx:-dx);
+  const c2x = to.x   + (to.x>=from.x?-dx:dx);
+  return `M${from.x},${from.y} C${c1x},${from.y} ${c2x},${to.y} ${to.x},${to.y}`;
+}
+
+const edgeEls=[];
+EDGES.forEach(([a,b])=>{
+  if(!byId[a]||!byId[b])return;
+  const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+  p.setAttribute("class","edge");
+  p.setAttribute("d",edgePath(byId[a],byId[b]));
+  p.dataset.a=a;p.dataset.b=b;
+  svg.appendChild(p);
+  edgeEls.push({a,b,el:p});
+});
+
+// size svg to content
+(function sizeWorld(){
+  let maxX=0,maxY=0;
+  NODES.forEach(n=>{const A=anchors(n);maxX=Math.max(maxX,n.x+A.w);maxY=Math.max(maxY,n.y+A.h);});
+  svg.setAttribute("width",maxX+PAD_X);
+  svg.setAttribute("height",maxY+PAD_Y);
+  world._w=maxX+PAD_X; world._h=maxY+PAD_Y;
+})();
+
+/* ============================================================
+   SELECTION
+   ============================================================ */
+const stage=document.getElementById("stage");
+let selected=null;
+
+function clearVisual(){
+  stage.classList.remove("dimmed");
+  Object.values(nodeEls).forEach(el=>el.classList.remove("selected","in-rel","out-rel","lit"));
+  edgeEls.forEach(e=>{e.el.classList.remove("in","out");});
+}
+
+function select(id){
+  if(selected===id){deselect();return;}
+  selected=id;
+  clearVisual();
+  stage.classList.add("dimmed");
+  const sel=nodeEls[id];
+  sel.classList.add("selected","lit");
+
+  const ins=inEdges[id], outs=outEdges[id];
+  ins.forEach(o=>{nodeEls[o].classList.add("in-rel","lit");});
+  outs.forEach(o=>{nodeEls[o].classList.add("out-rel","lit");});
+  edgeEls.forEach(e=>{
+    if(e.b===id){e.el.classList.add("in");}
+    else if(e.a===id){e.el.classList.add("out");}
+  });
+  renderPanel(id,ins,outs);
+}
+
+function deselect(){
+  selected=null;
+  clearVisual();
+  document.getElementById("selName").textContent="No node selected";
+  document.getElementById("selFile").textContent="";
+  document.getElementById("selDesc").textContent="Pick a square to see its file, what feeds into it (incoming) and what it triggers or writes to (outgoing).";
+  document.getElementById("rels").innerHTML='<div class="empty">Nothing selected yet.<br/>Click a node on the canvas.</div>';
+}
+
+function renderPanel(id,ins,outs){
+  const n=byId[id];
+  document.getElementById("selName").textContent=n.label;
+  document.getElementById("selFile").textContent=n.file||"";
+  document.getElementById("selDesc").textContent=n.desc||"—";
+  const rels=document.getElementById("rels");
+  let html="";
+  html+=`<div class="sect-h in">incoming <span>${ins.length}</span></div>`;
+  if(!ins.length) html+=`<div class="rel"><span class="tag">—</span><span class="name" style="color:var(--text-dim)">no sources</span></div>`;
+  ins.forEach(o=>{
+    html+=`<div class="rel in" data-go="${o}"><span class="tag">fetches</span><span class="name">${byId[o].label}</span></div>`;
+  });
+  html+=`<div class="sect-h out">outgoing <span>${outs.length}</span></div>`;
+  if(!outs.length) html+=`<div class="rel"><span class="tag">—</span><span class="name" style="color:var(--text-dim)">no targets</span></div>`;
+  outs.forEach(o=>{
+    const tag = byId[o].kind==="cmd" ? "intercepts" : "feeds";
+    html+=`<div class="rel out" data-go="${o}"><span class="tag">${tag}</span><span class="name">${byId[o].label}</span></div>`;
+  });
+  rels.innerHTML=html;
+  rels.querySelectorAll("[data-go]").forEach(r=>{
+    r.addEventListener("click",()=>select(r.dataset.go));
+  });
+}
+
+document.getElementById("clearBtn").addEventListener("click",deselect);
+stage.addEventListener("click",e=>{ if(e.target===stage||e.target===world) deselect(); });
+
+/* ============================================================
+   PAN + ZOOM
+   ============================================================ */
+let scale=1,tx=0,ty=0;
+function apply(){world.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`;}
+function fit(){
+  const sw=stage.clientWidth,sh=stage.clientHeight;
+  const s=Math.min(sw/world._w,sh/world._h,1)*0.96;
+  scale=s; tx=(sw-world._w*s)/2; ty=(sh-world._h*s)/2; apply();
+}
+window.addEventListener("resize",()=>{ /* keep current transform */ });
+setTimeout(fit,0);
+
+let dragging=false,sx,sy,otx,oty;
+stage.addEventListener("mousedown",e=>{
+  if(e.target.closest(".node"))return;
+  dragging=true;stage.classList.add("dragging");sx=e.clientX;sy=e.clientY;otx=tx;oty=ty;
+});
+window.addEventListener("mousemove",e=>{
+  if(!dragging)return; tx=otx+(e.clientX-sx); ty=oty+(e.clientY-sy); apply();
+});
+window.addEventListener("mouseup",()=>{dragging=false;stage.classList.remove("dragging");});
+
+stage.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const r=stage.getBoundingClientRect();
+  const mx=e.clientX-r.left,my=e.clientY-r.top;
+  const ns=Math.min(2.5,Math.max(.25,scale*(e.deltaY<0?1.12:0.89)));
+  // zoom toward cursor
+  tx=mx-(mx-tx)*(ns/scale); ty=my-(my-ty)*(ns/scale); scale=ns; apply();
+},{passive:false});
+
+document.getElementById("zin").onclick =()=>{scale=Math.min(2.5,scale*1.15);apply();};
+document.getElementById("zout").onclick=()=>{scale=Math.max(.25,scale*0.87);apply();};
+document.getElementById("zfit").onclick=fit;
+
+document.getElementById("snap").textContent="snapshot · "+new Date().toISOString().slice(0,10);
+</script>
+</body>
+</html>
